@@ -4,7 +4,7 @@
 	classes = {};
 	objectVersion = 60;
 	objects = {
-		00000000000000000000000F = { isa = XCBuildConfiguration; name = Debug; buildSettings = { CLANG_ENABLE_MODULES = YES; SWIFT_VERSION = 5.0; IPHONEOS_DEPLOYMENT_TARGET = 17.0; SDKROOT = iphoneos; ENABLE_TESTABILITY = YES; SWIFT_OPTIMIZATION_LEVEL = "-Onone"; DEBUG_INFORMATION_FORMAT = "dwarf"; }; };
+		00000000000000000000000F = { isa = XCBuildConfiguration; name = Debug; buildSettings = { CLANG_ENABLE_MODULES = YES; SWIFT_VERSION = 5.0; IPHONEOS_DEPLOYMENT_TARGET = 17.0; SDKROOT = iphoneos; ENABLE_TESTABILITY = YES; SWIFT_OPTIMIZATION_LEVEL = "-Onone"; DEBUG_INFORMATION_FORMAT = "dwarf"; ONLY_ACTIVE_ARCH = YES; }; };
 		000000000000000000000010 = { isa = XCBuildConfiguration; name = Release; buildSettings = { CLANG_ENABLE_MODULES = YES; SWIFT_VERSION = 5.0; IPHONEOS_DEPLOYMENT_TARGET = 17.0; SDKROOT = iphoneos; ENABLE_TESTABILITY = NO; SWIFT_OPTIMIZATION_LEVEL = "-O"; DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym"; }; };
 		00000000000000000000000E = { isa = XCConfigurationList; buildConfigurations = (00000000000000000000000F, 000000000000000000000010,); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
 		000000000000000000000011 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "iOS/StudyPlanApp.swift"; sourceTree = SOURCE_ROOT; };
