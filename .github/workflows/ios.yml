@@ -5,36 +5,42 @@ permissions:
 
 jobs:
   iphone:
-    runs-on: macos-15
-    timeout-minutes: 45
+    runs-on: macos-26
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.5.app/Contents/Developer
+      IOS_RUNTIME: com.apple.CoreSimulator.SimRuntime.iOS-26-5
+    timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Selecionar simulador de iPhone
         run: |
           mkdir -p resultados
+          set -euo pipefail
+          exec > >(tee resultados/simulador.log) 2>&1
           xcodebuild -version
-          xcodebuild -project StudyPlan.xcodeproj -scheme StudyPlan -showdestinations > resultados/destinos.txt
-          cat resultados/destinos.txt
-          python3 - <<'PY'
-          import json, os, re, subprocess
-          from pathlib import Path
-          destinos = Path("resultados/destinos.txt").read_text().split("Ineligible destinations")[0]
-          devices = json.loads(subprocess.check_output(["xcrun", "simctl", "list", "devices", "available", "-j"]))["devices"]
-          candidatos = []
-          for runtime, lista in devices.items():
-              versao = re.search(r"\.iOS-(\d+(?:-\d+)*)$", runtime)
-              if versao:
-                  for dispositivo in lista:
-                      if dispositivo["name"].startswith("iPhone") and dispositivo["udid"] in destinos:
-                          candidatos.append((tuple(map(int, versao[1].split("-"))), dispositivo["name"], dispositivo["udid"]))
-          if not candidatos:
-              raise SystemExit("O Xcode ativo não encontrou um iPhone compatível. Consulte destinos.txt.")
-          _, nome, udid = max(candidatos)
-          print(nome, udid)
-          with open(os.environ["GITHUB_ENV"], "a") as arquivo:
-              print(f"SIMULADOR={udid}", file=arquivo)
+          xcrun simctl list runtimes
+          runtime_disponivel() {
+            xcrun simctl list runtimes -j | python3 -c 'import json, os, sys; sys.exit(not any(r["identifier"] == os.environ["IOS_RUNTIME"] and r["isAvailable"] for r in json.load(sys.stdin)["runtimes"]))'
+          }
+          if ! runtime_disponivel; then
+            xcodebuild -downloadPlatform iOS -buildVersion 26.5
+            runtime_disponivel || { echo "Runtime iOS 26.5 indisponível após download."; exit 1; }
+          fi
+          xcrun simctl list devices available -j > resultados/dispositivos.json
+          udid=$(python3 - <<'PY'
+          import json, os
+          with open("resultados/dispositivos.json") as arquivo:
+              devices = json.load(arquivo)["devices"].get(os.environ["IOS_RUNTIME"], [])
+          print(next((d["udid"] for d in devices if d["name"].startswith("iPhone") and d["isAvailable"]), ""))
           PY
+          )
+          if [[ -z "$udid" ]]; then
+            udid=$(xcrun simctl create "StudyPlan CI" com.apple.CoreSimulator.SimDeviceType.iPhone-17 "$IOS_RUNTIME")
+          fi
+          echo "Inicializando iPhone $udid"
+          xcrun simctl bootstatus "$udid" -b
+          echo "SIMULADOR=$udid" >> "$GITHUB_ENV"
 
       - name: Compilar e testar no iPhone
         run: |
@@ -42,7 +48,7 @@ jobs:
           xcodebuild test -project StudyPlan.xcodeproj -scheme StudyPlan \
             -destination "platform=iOS Simulator,id=$SIMULADOR" \
             -parallel-testing-enabled NO -resultBundlePath resultados/StudyPlan.xcresult \
-            | tee resultados/xcodebuild.log
+            2>&1 | tee resultados/xcodebuild.log
 
       - name: Exportar capturas de tela
         if: always()
@@ -53,7 +59,7 @@ jobs:
 
       - name: Disponibilizar log, capturas e resultado do Xcode
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: StudyPlan-iPhone
           path: resultados/
