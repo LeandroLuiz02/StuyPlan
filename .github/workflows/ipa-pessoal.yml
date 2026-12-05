@@ -1,0 +1,28 @@
+name: Gerar IPA pessoal
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  ipa:
+    runs-on: macos-26
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.5.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@v5
+      - name: Compilar para iPhone físico
+        run: |
+          xcodebuild build -project StudyPlan.xcodeproj -scheme StudyPlan \
+            -configuration Release -destination 'generic/platform=iOS' \
+            -derivedDataPath "$RUNNER_TEMP/build" CODE_SIGNING_ALLOWED=NO
+      - name: Empacotar aplicativo para assinatura pessoal
+        run: |
+          mkdir -p "$RUNNER_TEMP/pacote/Payload"
+          cd "$RUNNER_TEMP/pacote"
+          ditto "$RUNNER_TEMP/build/Build/Products/Release-iphoneos/StudyPlan.app" Payload/StudyPlan.app
+          test -x Payload/StudyPlan.app/StudyPlan
+          /usr/bin/zip -qry "$GITHUB_WORKSPACE/StudyPlan.ipa" Payload
+      - uses: actions/upload-artifact@v6
+        with:
+          name: StudyPlan-IPA-pessoal
+          path: StudyPlan.ipa
+          if-no-files-found: error
