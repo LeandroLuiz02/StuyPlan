@@ -1,0 +1,61 @@
+name: StudyPlan iOS
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+
+jobs:
+  iphone:
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Selecionar simulador de iPhone
+        run: |
+          mkdir -p resultados
+          xcodebuild -version
+          xcodebuild -project StudyPlan.xcodeproj -scheme StudyPlan -showdestinations > resultados/destinos.txt
+          cat resultados/destinos.txt
+          python3 - <<'PY'
+          import json, os, re, subprocess
+          from pathlib import Path
+          destinos = Path("resultados/destinos.txt").read_text().split("Ineligible destinations")[0]
+          devices = json.loads(subprocess.check_output(["xcrun", "simctl", "list", "devices", "available", "-j"]))["devices"]
+          candidatos = []
+          for runtime, lista in devices.items():
+              versao = re.search(r"\.iOS-(\d+(?:-\d+)*)$", runtime)
+              if versao:
+                  for dispositivo in lista:
+                      if dispositivo["name"].startswith("iPhone") and dispositivo["udid"] in destinos:
+                          candidatos.append((tuple(map(int, versao[1].split("-"))), dispositivo["name"], dispositivo["udid"]))
+          if not candidatos:
+              raise SystemExit("O Xcode ativo não encontrou um iPhone compatível. Consulte destinos.txt.")
+          _, nome, udid = max(candidatos)
+          print(nome, udid)
+          with open(os.environ["GITHUB_ENV"], "a") as arquivo:
+              print(f"SIMULADOR={udid}", file=arquivo)
+          PY
+
+      - name: Compilar e testar no iPhone
+        run: |
+          set -o pipefail
+          xcodebuild test -project StudyPlan.xcodeproj -scheme StudyPlan \
+            -destination "platform=iOS Simulator,id=$SIMULADOR" \
+            -parallel-testing-enabled NO -resultBundlePath resultados/StudyPlan.xcresult \
+            | tee resultados/xcodebuild.log
+
+      - name: Exportar capturas de tela
+        if: always()
+        run: |
+          if [[ -d resultados/StudyPlan.xcresult ]]; then
+            xcrun xcresulttool export attachments --path resultados/StudyPlan.xcresult --output-path resultados/capturas
+          fi
+
+      - name: Disponibilizar log, capturas e resultado do Xcode
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: StudyPlan-iPhone
+          path: resultados/
+          if-no-files-found: warn
+          retention-days: 7
